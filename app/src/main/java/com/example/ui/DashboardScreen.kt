@@ -48,6 +48,14 @@ import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Assessment
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -119,7 +127,9 @@ fun DashboardScreen(
     val studentAttendanceRates by viewModel.studentAttendanceRates.collectAsState()
     val classStats by viewModel.classStats.collectAsState()
     val allShifts by viewModel.allShifts.collectAsState()
+    val allRecordsForSelectedClass by viewModel.allRecordsForSelectedClass.collectAsState()
     var showAssignShiftForStudent by remember { mutableStateOf<StudentEntity?>(null) }
+    var showEmployeeReportForStudent by remember { mutableStateOf<StudentEntity?>(null) }
 
     // Dialog flags
     var showAddClassDialog by remember { mutableStateOf(false) }
@@ -399,7 +409,8 @@ fun DashboardScreen(
                             onUpdateCheckOut = { studentId, checkOut -> viewModel.updateCheckOutTime(studentId, checkOut) },
                             onUpdateNotes = { studentId, notes -> viewModel.updateNotes(studentId, notes) },
                             onBulkMark = { status -> viewModel.bulkMark(status) },
-                            onAddStudentTrigger = { showAddStudentDialog = true }
+                            onAddStudentTrigger = { showAddStudentDialog = true },
+                            onViewReport = { showEmployeeReportForStudent = it }
                         )
                         1 -> ClassesStudentsView(
                             activeClass = activeClass,
@@ -410,7 +421,8 @@ fun DashboardScreen(
                             onDeleteStudent = { viewModel.deleteStudent(it) },
                             onDeleteClass = { viewModel.deleteClass(activeClass) },
                             onEditClass = { name, color -> viewModel.updateClass(activeClass, name, color) },
-                            onAssignShift = { showAssignShiftForStudent = it }
+                            onAssignShift = { showAssignShiftForStudent = it },
+                            onViewReport = { showEmployeeReportForStudent = it }
                         )
                         2 -> ShiftsView(
                             shifts = allShifts,
@@ -421,7 +433,8 @@ fun DashboardScreen(
                         3 -> AnalyticsView(
                             activeClass = activeClass,
                             stats = classStats,
-                            students = currentStudents
+                            students = currentStudents,
+                            onViewReport = { showEmployeeReportForStudent = it }
                         )
                     }
                 }
@@ -798,6 +811,18 @@ fun DashboardScreen(
             }
         )
     }
+
+    if (showEmployeeReportForStudent != null && selectedClass != null) {
+        EmployeeMonthlyReportDialog(
+            student = showEmployeeReportForStudent!!,
+            activeClass = selectedClass!!,
+            allStudents = currentStudents,
+            records = allRecordsForSelectedClass,
+            allShifts = allShifts,
+            onDismiss = { showEmployeeReportForStudent = null },
+            onSelectStudent = { showEmployeeReportForStudent = it }
+        )
+    }
 }
 
 @Composable
@@ -813,7 +838,8 @@ fun MarkAttendanceView(
     onUpdateCheckOut: (Long, String) -> Unit,
     onUpdateNotes: (Long, String) -> Unit,
     onBulkMark: (String) -> Unit,
-    onAddStudentTrigger: () -> Unit
+    onAddStudentTrigger: () -> Unit,
+    onViewReport: (StudentEntity) -> Unit = {}
 ) {
     val recordsList = records
 
@@ -1000,7 +1026,7 @@ fun MarkAttendanceView(
 
                                     Spacer(modifier = Modifier.width(12.dp))
 
-                                    Column {
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = student.name,
                                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
@@ -1025,6 +1051,20 @@ fun MarkAttendanceView(
                                                 )
                                             }
                                         }
+                                    }
+
+                                    IconButton(
+                                        onClick = { onViewReport(student) },
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .testTag("employee_report_mark_${student.id}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Assessment,
+                                            contentDescription = "Full Employee Monthly Report",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
                                     }
                                 }
 
@@ -1448,7 +1488,8 @@ fun ClassesStudentsView(
     onDeleteStudent: (StudentEntity) -> Unit,
     onDeleteClass: () -> Unit,
     onEditClass: (newName: String, newColorHex: String) -> Unit,
-    onAssignShift: (StudentEntity) -> Unit
+    onAssignShift: (StudentEntity) -> Unit,
+    onViewReport: (StudentEntity) -> Unit = {}
 ) {
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showEditDialog by remember { mutableStateOf(false) }
@@ -1657,7 +1698,7 @@ fun ClassesStudentsView(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                // Attendance rate badge
+                                 // Attendance rate badge
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(6.dp))
@@ -1669,6 +1710,20 @@ fun ClassesStudentsView(
                                         color = rateColor,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 12.sp
+                                    )
+                                }
+
+                                IconButton(
+                                    onClick = { onViewReport(student) },
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .testTag("employee_report_btn_${student.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Assessment,
+                                        contentDescription = "Full Monthly Report",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
 
@@ -1801,7 +1856,8 @@ fun ClassesStudentsView(
 fun AnalyticsView(
     activeClass: ClassEntity,
     stats: ClassStats,
-    students: List<StudentEntity>
+    students: List<StudentEntity>,
+    onViewReport: (StudentEntity) -> Unit = {}
 ) {
     LazyColumn(
         modifier = Modifier
@@ -1809,6 +1865,99 @@ fun AnalyticsView(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        // Individual Staff Monthly Detail Reports Card
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.Assessment,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Individual Staff Monthly Reports",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "View full day-by-day attendance log, in/out timings, and late time calculations for any employee in a month.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    if (students.isEmpty()) {
+                        Text(
+                            text = "No staff members in this department.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        students.forEach { student ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = student.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "Emp ID: ${student.rollNumber}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+
+                                Button(
+                                    onClick = { onViewReport(student) },
+                                    shape = RoundedCornerShape(8.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                                    modifier = Modifier
+                                        .height(34.dp)
+                                        .testTag("analytics_view_report_${student.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Assessment,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "Full Report",
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         // High level overview rate card with custom radial draw canvas
         item {
             Card(
@@ -2954,5 +3103,521 @@ fun ShiftsView(
                 }
             }
         )
+    }
+}
+
+// Data holder for monthly report rows
+data class DailyReportRow(
+    val dayNumber: Int,
+    val dateString: String,
+    val dayOfWeek: String,
+    val displayDate: String,
+    val isWeekend: Boolean,
+    val status: String,
+    val checkInTime: String,
+    val checkOutTime: String,
+    val lateMinutes: Int,
+    val lateTimeString: String,
+    val notes: String
+)
+
+fun parseTimeToMinutes(timeStr: String): Int? {
+    if (timeStr.isBlank()) return null
+    return try {
+        val cleanStr = timeStr.trim().uppercase(Locale.US)
+        val sdf12 = SimpleDateFormat("hh:mm a", Locale.US)
+        val date = try {
+            sdf12.parse(cleanStr)
+        } catch (e: Exception) {
+            val sdf24 = SimpleDateFormat("HH:mm", Locale.US)
+            try { sdf24.parse(cleanStr) } catch (e2: Exception) { null }
+        }
+        if (date != null) {
+            val cal = Calendar.getInstance()
+            cal.time = date
+            cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        } else null
+    } catch (e: Exception) {
+        null
+    }
+}
+
+fun calculateLateTime(checkInTime: String, status: String, cutoffHour: Int = 9, cutoffMinute: Int = 30): Pair<Int, String> {
+    if (status == "ABSENT" || checkInTime.isBlank()) {
+        return Pair(0, "-")
+    }
+    val checkInMins = parseTimeToMinutes(checkInTime) ?: return Pair(0, "-")
+    val cutoffMins = cutoffHour * 60 + cutoffMinute // 9:30 AM = 570 mins
+
+    if (checkInMins > cutoffMins) {
+        val diffMins = checkInMins - cutoffMins
+        val hrs = diffMins / 60
+        val mins = diffMins % 60
+        val lateStr = when {
+            hrs > 0 && mins > 0 -> "${hrs}h ${mins}m late"
+            hrs > 0 -> "${hrs}h late"
+            else -> "${mins}m late"
+        }
+        return Pair(diffMins, lateStr)
+    }
+    return Pair(0, "-")
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun EmployeeMonthlyReportDialog(
+    student: StudentEntity,
+    activeClass: ClassEntity,
+    allStudents: List<StudentEntity>,
+    records: List<com.example.data.AttendanceRecordEntity>,
+    allShifts: List<ShiftEntity>,
+    onDismiss: () -> Unit,
+    onSelectStudent: (StudentEntity) -> Unit
+) {
+    var selectedStudent by remember(student) { mutableStateOf(student) }
+    val calendar = remember { Calendar.getInstance() }
+    var currentYear by remember { mutableIntStateOf(calendar.get(Calendar.YEAR)) }
+    var currentMonth by remember { mutableIntStateOf(calendar.get(Calendar.MONTH) + 1) }
+
+    var showStudentDropdown by remember { mutableStateOf(false) }
+    var copyNoticeMessage by remember { mutableStateOf<String?>(null) }
+    val clipboardManager = LocalClipboardManager.current
+
+    val monthNames = remember {
+        listOf("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
+    }
+
+    val daysInMonth = remember(currentYear, currentMonth, selectedStudent, records) {
+        val cal = Calendar.getInstance()
+        cal.set(Calendar.YEAR, currentYear)
+        cal.set(Calendar.MONTH, currentMonth - 1)
+        cal.set(Calendar.DAY_OF_MONTH, 1)
+        val maxDays = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+
+        val sdfDateKey = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val sdfDayName = SimpleDateFormat("EEE", Locale.US)
+
+        val list = mutableListOf<DailyReportRow>()
+        val studentRecs = records.filter { it.studentId == selectedStudent.id }
+
+        for (day in 1..maxDays) {
+            cal.set(Calendar.DAY_OF_MONTH, day)
+            val dateStr = sdfDateKey.format(cal.time)
+            val dayName = sdfDayName.format(cal.time)
+            val displayDate = String.format(Locale.US, "%02d %s (%s)", day, monthNames[currentMonth - 1].take(3), dayName)
+            val isWeekend = dayName == "Sat" || dayName == "Sun"
+
+            val record = studentRecs.find { it.dateString == dateStr }
+            val status = record?.status ?: if (isWeekend) "OFF (WEEKEND)" else "NO RECORD"
+            val inTime = record?.checkInTime ?: ""
+            val outTime = record?.checkOutTime ?: ""
+            val notes = record?.notes ?: ""
+
+            val (lateMins, lateStr) = calculateLateTime(inTime, status)
+
+            list.add(
+                DailyReportRow(
+                    dayNumber = day,
+                    dateString = dateStr,
+                    dayOfWeek = dayName,
+                    displayDate = displayDate,
+                    isWeekend = isWeekend,
+                    status = status,
+                    checkInTime = inTime,
+                    checkOutTime = outTime,
+                    lateMinutes = lateMins,
+                    lateTimeString = lateStr,
+                    notes = notes
+                )
+            )
+        }
+        list
+    }
+
+    val totalDays = daysInMonth.size
+    val presentCount = daysInMonth.count { it.status == "PRESENT" }
+    val halfDayCount = daysInMonth.count { it.status == "HALF-DAY" }
+    val absentCount = daysInMonth.count { it.status == "ABSENT" }
+    val offCount = daysInMonth.count { it.status == "OFF (WEEKEND)" || it.status == "NO RECORD" }
+    val lateDaysCount = daysInMonth.count { it.lateMinutes > 0 }
+    val totalLateMinutes = daysInMonth.sumOf { it.lateMinutes }
+
+    val lateHrs = totalLateMinutes / 60
+    val lateMins = totalLateMinutes % 60
+    val formattedTotalLate = when {
+        lateHrs > 0 && lateMins > 0 -> "${lateHrs}h ${lateMins}m"
+        lateHrs > 0 -> "${lateHrs}h"
+        lateMins > 0 -> "${lateMins}m"
+        else -> "0m"
+    }
+
+    val studentShift = allShifts.find { it.id == selectedStudent.shiftId }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier
+            .fillMaxWidth(0.98f)
+            .heightIn(max = 720.dp),
+        title = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "MONTHLY ATTENDANCE REPORT",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Box {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { showStudentDropdown = true }
+                                    .padding(vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = selectedStudent.name,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Icon(
+                                    imageVector = Icons.Default.ArrowDropDown,
+                                    contentDescription = "Select Staff",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = showStudentDropdown,
+                                onDismissRequest = { showStudentDropdown = false }
+                            ) {
+                                allStudents.forEach { st ->
+                                    DropdownMenuItem(
+                                        text = { Text("${st.name} (${st.rollNumber})") },
+                                        onClick = {
+                                            selectedStudent = st
+                                            onSelectStudent(st)
+                                            showStudentDropdown = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    IconButton(onClick = onDismiss) {
+                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close")
+                    }
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Emp ID: ${selectedStudent.rollNumber} • Dept: ${activeClass.name}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (studentShift != null) {
+                    Text(
+                        text = "Shift: ${studentShift.name} (${studentShift.timings})",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                // Month & Year Navigator
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = {
+                                if (currentMonth == 1) {
+                                    currentMonth = 12
+                                    currentYear--
+                                } else {
+                                    currentMonth--
+                                }
+                            }
+                        ) {
+                            Icon(imageVector = Icons.Default.ChevronLeft, contentDescription = "Previous Month")
+                        }
+
+                        Text(
+                            text = "${monthNames[currentMonth - 1]} $currentYear",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+
+                        IconButton(
+                            onClick = {
+                                if (currentMonth == 12) {
+                                    currentMonth = 1
+                                    currentYear++
+                                } else {
+                                    currentMonth++
+                                }
+                            }
+                        ) {
+                            Icon(imageVector = Icons.Default.ChevronRight, contentDescription = "Next Month")
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Monthly Summary Stat Grid
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    ReportStatChip(
+                        label = "Present",
+                        value = "$presentCount",
+                        color = Color(0xFF2E7D32),
+                        modifier = Modifier.weight(1f)
+                    )
+                    ReportStatChip(
+                        label = "Half-Day",
+                        value = "$halfDayCount",
+                        color = Color(0xFFEF6C00),
+                        modifier = Modifier.weight(1f)
+                    )
+                    ReportStatChip(
+                        label = "Absent",
+                        value = "$absentCount",
+                        color = Color(0xFFC62828),
+                        modifier = Modifier.weight(1f)
+                    )
+                    ReportStatChip(
+                        label = "Late Days",
+                        value = if (lateDaysCount > 0) "$lateDaysCount ($formattedTotalLate)" else "0",
+                        color = Color(0xFF6A1B9A),
+                        modifier = Modifier.weight(1.3f)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                if (copyNoticeMessage != null) {
+                    Text(
+                        text = copyNoticeMessage!!,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFF2E7D32),
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(bottom = 6.dp)
+                    )
+                }
+
+                // Table Header
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("DATE", fontWeight = FontWeight.Bold, fontSize = 10.sp, modifier = Modifier.weight(1.2f))
+                    Text("STATUS", fontWeight = FontWeight.Bold, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                    Text("IN TIME", fontWeight = FontWeight.Bold, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                    Text("OUT TIME", fontWeight = FontWeight.Bold, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                    Text("LATE TIME", fontWeight = FontWeight.Bold, fontSize = 10.sp, modifier = Modifier.weight(1.1f))
+                }
+
+                Divider()
+
+                // Daily Breakdown Ledger List
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    items(daysInMonth) { row ->
+                        val rowBg = when {
+                            row.status == "PRESENT" -> Color(0xFFE8F5E9)
+                            row.status == "HALF-DAY" -> Color(0xFFFFF3E0)
+                            row.status == "ABSENT" -> Color(0xFFFFEBEE)
+                            row.isWeekend -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+                            else -> MaterialTheme.colorScheme.surface
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(rowBg, shape = RoundedCornerShape(4.dp))
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            // Date
+                            Text(
+                                text = row.displayDate,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                fontSize = 11.sp,
+                                modifier = Modifier.weight(1.2f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+
+                            // Status badge
+                            Box(modifier = Modifier.weight(1f)) {
+                                val (statusColor, statusBg) = when (row.status) {
+                                    "PRESENT" -> Pair(Color(0xFF2E7D32), Color(0xFFC8E6C9))
+                                    "HALF-DAY" -> Pair(Color(0xFFE65100), Color(0xFFFFE0B2))
+                                    "ABSENT" -> Pair(Color(0xFFC62828), Color(0xFFFFCDD2))
+                                    else -> Pair(MaterialTheme.colorScheme.onSurfaceVariant, MaterialTheme.colorScheme.surfaceVariant)
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(statusBg)
+                                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = row.status,
+                                        color = statusColor,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 9.sp
+                                    )
+                                }
+                            }
+
+                            // In Time
+                            Text(
+                                text = row.checkInTime.ifEmpty { "-" },
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontWeight = if (row.checkInTime.isNotEmpty()) FontWeight.Bold else FontWeight.Normal
+                                ),
+                                fontSize = 10.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+
+                            // Out Time
+                            Text(
+                                text = row.checkOutTime.ifEmpty { "-" },
+                                style = MaterialTheme.typography.bodySmall,
+                                fontSize = 10.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+
+                            // Late Time Column (Rule: InTime - 09:30 AM if check in > 09:30 AM)
+                            Box(modifier = Modifier.weight(1.1f)) {
+                                if (row.lateMinutes > 0) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(Color(0xFFFCE4EC))
+                                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = row.lateTimeString,
+                                            color = Color(0xFFC2185B),
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 9.sp
+                                        )
+                                    }
+                                } else {
+                                    Text(
+                                        text = "-",
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontSize = 10.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val reportText = buildString {
+                        appendLine("========================================")
+                        appendLine("EMPLOYEE MONTHLY ATTENDANCE REPORT")
+                        appendLine("========================================")
+                        appendLine("Employee Name : ${selectedStudent.name}")
+                        appendLine("Emp ID / Roll : ${selectedStudent.rollNumber}")
+                        appendLine("Department    : ${activeClass.name}")
+                        if (studentShift != null) {
+                            appendLine("Shift         : ${studentShift.name} (${studentShift.timings})")
+                        }
+                        appendLine("Month / Year  : ${monthNames[currentMonth - 1]} $currentYear")
+                        appendLine("----------------------------------------")
+                        appendLine("SUMMARY:")
+                        appendLine("- Total Days  : $totalDays")
+                        appendLine("- Present     : $presentCount")
+                        appendLine("- Half-Days   : $halfDayCount")
+                        appendLine("- Absent      : $absentCount")
+                        appendLine("- Off/Unmarked: $offCount")
+                        appendLine("- Late Days   : $lateDaysCount ($formattedTotalLate total late)")
+                        appendLine("========================================")
+                        appendLine(String.format(Locale.US, "%-15s | %-10s | %-9s | %-9s | %-10s", "DATE", "STATUS", "IN TIME", "OUT TIME", "LATE TIME"))
+                        appendLine("------------------------------------------------------------------------")
+                        daysInMonth.forEach { r ->
+                            appendLine(String.format(Locale.US, "%-15s | %-10s | %-9s | %-9s | %-10s", r.displayDate, r.status, r.checkInTime.ifEmpty { "-" }, r.checkOutTime.ifEmpty { "-" }, r.lateTimeString))
+                        }
+                        appendLine("========================================")
+                    }
+
+                    clipboardManager.setText(AnnotatedString(reportText))
+                    copyNoticeMessage = "Report copied to clipboard!"
+                },
+                modifier = Modifier.testTag("copy_monthly_report_btn")
+            ) {
+                Icon(imageVector = Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Copy Full Report")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close")
+            }
+        }
+    )
+}
+
+@Composable
+fun ReportStatChip(
+    label: String,
+    value: String,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(8.dp),
+        colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.12f))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(text = value, fontWeight = FontWeight.Black, fontSize = 12.sp, color = color)
+            Text(text = label, fontSize = 9.sp, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
