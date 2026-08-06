@@ -15,7 +15,7 @@ android {
 
   defaultConfig {
     applicationId = "com.aistudio.attendancemanager.qxywlk"
-    minSdk = 24
+    minSdk = 23
     targetSdk = 35
     versionCode = 4
     versionName = "1.3"
@@ -36,8 +36,6 @@ android {
       storePassword = "android"
       keyAlias = "androiddebugkey"
       keyPassword = "android"
-      isV1SigningEnabled = true
-      isV2SigningEnabled = true
     }
   }
 
