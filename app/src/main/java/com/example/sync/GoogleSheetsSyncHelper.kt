@@ -17,6 +17,17 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
+data class SheetAttendanceRecord(
+    val date: String,
+    val staffName: String,
+    val rollNumber: String,
+    val status: String,
+    val checkIn: String,
+    val checkOut: String,
+    val notes: String,
+    val reason: String = ""
+)
+
 object GoogleSheetsSyncHelper {
     private const val TAG = "GoogleSheetsSyncHelper"
 
@@ -30,6 +41,91 @@ object GoogleSheetsSyncHelper {
         .build()
 
     private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+
+    /**
+     * Fetches all attendance records from Google Sheets via Apps Script Web App (GET or POST fetch_data).
+     */
+    suspend fun fetchRecordsFromWebApp(webAppUrl: String): Result<List<SheetAttendanceRecord>> = withContext(Dispatchers.IO) {
+        try {
+            if (webAppUrl.isEmpty() || !webAppUrl.startsWith("http")) {
+                return@withContext Result.failure(Exception("Invalid Web App URL. Please enter a valid Google Apps Script Web App URL."))
+            }
+
+            // First try GET request
+            val getRequest = Request.Builder()
+                .url(webAppUrl)
+                .get()
+                .build()
+
+            var responseStr: String? = null
+            try {
+                client.newCall(getRequest).execute().use { response ->
+                    if (response.isSuccessful) {
+                        responseStr = response.body?.string()
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "GET failed, will try POST", e)
+            }
+
+            // If GET was empty or failed, try POST with action "fetch_data"
+            if (responseStr.isNullOrBlank()) {
+                val payload = JSONObject().apply {
+                    put("action", "fetch_data")
+                }
+                val postRequest = Request.Builder()
+                    .url(webAppUrl)
+                    .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
+                    .build()
+                client.newCall(postRequest).execute().use { response ->
+                    if (response.isSuccessful) {
+                        responseStr = response.body?.string()
+                    } else {
+                        return@withContext Result.failure(Exception("HTTP Error ${response.code}: ${response.message}"))
+                    }
+                }
+            }
+
+            val body = responseStr ?: return@withContext Result.failure(Exception("Empty response received from Apps Script."))
+            Log.d(TAG, "Fetch Response: $body")
+
+            val json = JSONObject(body)
+            val recordsJson = json.optJSONArray("records") ?: JSONArray()
+            val list = mutableListOf<SheetAttendanceRecord>()
+
+            for (i in 0 until recordsJson.length()) {
+                val item = recordsJson.getJSONObject(i)
+                val date = item.optString("date", "").trim()
+                val name = item.optString("staffName", item.optString("name", "")).trim()
+                val roll = item.optString("rollNumber", item.optString("roll", "")).trim()
+                val status = item.optString("status", "P").trim()
+                val checkIn = item.optString("checkIn", item.optString("checkInTime", "")).trim()
+                val checkOut = item.optString("checkOut", item.optString("checkOutTime", "")).trim()
+                val notes = item.optString("notes", "").trim()
+                val reason = item.optString("reason", "").trim()
+
+                if (name.isNotEmpty() || roll.isNotEmpty()) {
+                    list.add(
+                        SheetAttendanceRecord(
+                            date = date,
+                            staffName = if (name.isNotEmpty()) name else "Staff $roll",
+                            rollNumber = if (roll.isNotEmpty()) roll else "EMP-${i + 1}",
+                            status = status,
+                            checkIn = checkIn,
+                            checkOut = checkOut,
+                            notes = notes,
+                            reason = reason
+                        )
+                    )
+                }
+            }
+
+            Result.success(list)
+        } catch (e: Exception) {
+            Log.e(TAG, "fetchRecordsFromWebApp failed", e)
+            Result.failure(Exception("Failed to fetch records from Web App: ${e.message}"))
+        }
+    }
 
     /**
      * Syncs attendance records to a Google Sheet using a Google Apps Script Web App.
@@ -59,6 +155,7 @@ object GoogleSheetsSyncHelper {
                         put("checkIn", record.checkInTime)
                         put("checkOut", record.checkOutTime)
                         put("notes", record.notes)
+                        put("reason", record.reason)
                     }
                     recordsJson.put(rObj)
                 }
